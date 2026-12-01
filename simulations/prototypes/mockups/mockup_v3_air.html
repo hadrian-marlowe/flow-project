@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup v3 — air resistance sections</title>
+<style>
+  :root { --a:#1f77b4; --b:#ff7f0e; --line:#ccc; --soft:#f4f4f4; --ink:#222; }
+  body { font-family: -apple-system, Helvetica, Arial, sans-serif; color:var(--ink); background:#fff; margin:16px; }
+  h1 { font-size:20px; margin:0 0 4px; }
+  .sub { color:#555; margin:0 0 16px; font-size:14px; }
+  .choice { border:2px solid var(--line); border-radius:8px; padding:12px; margin-bottom:28px; }
+  .choice h2 { font-size:17px; margin:0 0 4px; }
+  .choice p.note { margin:0 0 10px; font-size:13px; color:#555; }
+  .win { display:flex; gap:10px; border:1px solid #999; background:#fafafa; padding:8px; font-size:12px; }
+  .left { flex:1 1 auto; min-width:0; display:flex; flex-direction:column; gap:6px; }
+  .banner { background:#fff; border:1px solid var(--line); padding:6px; font-family:Georgia, serif; font-size:13px; }
+  .plot { background:#fff; border:1px solid var(--line); height:300px; position:relative; }
+  .plot svg { width:100%; height:100%; }
+  .bar { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .btn { border:1px solid #888; background:#eee; border-radius:3px; padding:2px 7px; font-size:12px; cursor:pointer; }
+  .btn.on { background:#cfe3f7; border-color:var(--a); }
+  .box { display:inline-block; min-width:42px; border:1px solid #888; background:#fff; padding:1px 4px; text-align:right; }
+  .side { width:330px; flex:0 0 330px; display:flex; flex-direction:column; gap:4px; }
+  .sec { border:1px solid #aaa; background:#fff; }
+  .sec > .hd { background:#e6e6e6; padding:5px 8px; font-weight:600; cursor:pointer; user-select:none; }
+  .sec > .hd .arrow { display:inline-block; width:14px; }
+  .sec > .bd { padding:6px 8px; }
+  .sec.closed > .bd { display:none; }
+  table.grid { border-collapse:collapse; width:100%; }
+  table.grid td, table.grid th { padding:2px 3px; text-align:left; }
+  th.A { color:var(--a); } th.B { color:var(--b); }
+  .small { font-size:11px; color:#555; }
+  .new { background:#fff6d6; }
+  .tabs { display:flex; flex-wrap:wrap; gap:2px; }
+  .tab { border:1px solid #aaa; border-bottom:none; background:#e6e6e6; padding:4px 7px; cursor:pointer; border-radius:4px 4px 0 0; }
+  .tab.on { background:#fff; font-weight:600; }
+  .tabbody { border:1px solid #aaa; background:#fff; padding:6px 8px; min-height:200px; }
+  .tabpane { display:none; } .tabpane.on { display:block; }
+  .legend { font-size:12px; margin-top:6px; }
+  .legend span { display:inline-block; margin-right:12px; }
+  @media (max-width: 760px) { .win { flex-direction:column; } .side { width:auto; flex:none; } }
+</style>
+</head>
+<body>
+<h1>Ball with no air → with air: open-and-close sections</h1>
+<p class="sub">Click the grey section headers (or tabs) to try them. Yellow = new for air resistance. This is a sketch; the real window is drawn by Python and will look plainer.</p>
+
+<!-- ============================================================ -->
+<div class="choice">
+  <h2>Option 1 — Fold-out sections (open as many as you like)</h2>
+  <p class="note">Each section has a header you click to open or close. Open sections stack down the right side. Good for seeing the Air boxes and the Readout at the same time.</p>
+  <div class="win">
+    <div class="left">
+      <div class="banner" id="banner1">Path A: x(t) = 0 + 14.14·t &nbsp;&nbsp; y(t) = 0 + 14.14·t − ½·9.8·t² &nbsp; <span class="small">(no-air equation, shown as ×)</span></div>
+      <div class="plot" id="plot1"></div>
+      <div class="bar">
+        <span>time ▭▭▭▭▭▭●▭▭▭▭</span>
+        <span class="btn">Play</span><span class="btn">Step ›</span>
+        <span>☐ pause every <span class="box">0.5</span> s</span>
+        <span>jump to t <span class="box"> </span></span><span class="btn">Go</span>
+        <span class="btn">Clear markers</span>
+      </div>
+    </div>
+    <div class="side" id="side1"></div>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<div class="choice">
+  <h2>Option 2 — Tabs (one section at a time)</h2>
+  <p class="note">A row of tabs; only one is open. Tidiest, but you can't watch the Readout while changing Air boxes unless the readout lives somewhere else.</p>
+  <div class="win">
+    <div class="left">
+      <div class="banner">Path A: x(t) = 0 + 14.14·t &nbsp;&nbsp; y(t) = 0 + 14.14·t − ½·9.8·t²</div>
+      <div class="plot" id="plot2"></div>
+      <div class="bar"><span>time ▭▭▭▭▭▭●▭▭▭▭</span><span class="btn">Play</span><span class="btn">Step ›</span></div>
+    </div>
+    <div class="side">
+      <div class="tabs" id="tabs2"></div>
+      <div class="tabbody" id="tabbody2"></div>
+    </div>
+  </div>
+</div>
+
+<template id="sec-launch">
+  <table class="grid">
+    <tr><th></th><th class="A">Path A</th><th class="B">Path B</th></tr>
+    <tr><td>x₀ (m)</td><td><span class="box">0</span></td><td><span class="box">0</span></td></tr>
+    <tr><td>y₀ (m)</td><td><span class="box">0</span></td><td><span class="box">0</span></td></tr>
+    <tr><td>v₀ (m/s)</td><td><span class="box">20</span></td><td><span class="box">20</span></td></tr>
+    <tr><td>θ (°)</td><td><span class="box">45</span></td><td><span class="box">45</span></td></tr>
+    <tr><td>vₓ (m/s)</td><td><span class="box">14.14</span></td><td><span class="box">14.14</span></td></tr>
+    <tr><td>v_y (m/s)</td><td><span class="box">14.14</span></td><td><span class="box">14.14</span></td></tr>
+  </table>
+  <div>☑ show path B</div>
+</template>
+
+<template id="sec-air">
+  <div class="new">
+  <table class="grid">
+    <tr><th></th><th class="A">Path A</th><th class="B">Path B</th></tr>
+    <tr><td>air on</td><td>☐</td><td>☑</td></tr>
+    <tr><td>fluid density ρ (kg/m³)</td><td><span class="box">1.2</span></td><td><span class="box">1.2</span></td></tr>
+    <tr><td>cross-section A (m²)</td><td><span class="box">0.0042</span></td><td><span class="box">0.0042</span></td></tr>
+    <tr><td>drag coefficient C_d</td><td><span class="box">0.47</span></td><td><span class="box">0.47</span></td></tr>
+    <tr><td>ball mass m (kg)</td><td><span class="box">0.145</span></td><td><span class="box">0.145</span></td></tr>
+  </table>
+  <div style="margin-top:4px">Fluid presets for <b class="B">B</b>:
+    <span class="btn">Air 1.2</span><span class="btn">Thin air (mountain) 0.9</span><span class="btn">Water 1000</span></div>
+  <div class="small" style="margin-top:4px">Drag force F = ½·ρ·C_d·A·v² &nbsp; (pushes against the motion)</div>
+  </div>
+</template>
+
+<template id="sec-world">
+  <div>gravity g <span class="box">9.8</span> m/s²</div>
+  <div style="margin-top:4px"><span class="btn">Earth</span><span class="btn">Moon</span><span class="btn">Mars</span><span class="btn">Jupiter</span></div>
+</template>
+
+<template id="sec-view">
+  <div>x from <span class="box">0</span> to <span class="box">45</span> &nbsp; y from <span class="box">0</span> to <span class="box">12</span></div>
+  <div style="margin-top:4px"><span class="btn">Auto-fit axes</span></div>
+  <div style="margin-top:4px">☑ arrows ☑ numbers ☑ no-air ×</div>
+</template>
+
+<template id="sec-readout">
+  <table class="grid">
+    <tr><th></th><th class="A">A</th><th class="B">B</th></tr>
+    <tr><td>t (s)</td><td>1.00</td><td>1.00</td></tr>
+    <tr><td>x, y (m)</td><td>14.1, 9.2</td><td>13.0, 8.7</td></tr>
+    <tr><td>vₓ, v_y (m/s)</td><td>14.1, 4.3</td><td>12.1, 3.6</td></tr>
+    <tr><td>speed (m/s)</td><td>14.8</td><td>12.6</td></tr>
+    <tr class="new"><td>drag force (N)</td><td>—</td><td>0.19</td></tr>
+    <tr class="new"><td>drag ÷ weight</td><td>—</td><td>0.13</td></tr>
+    <tr><td>range (m)</td><td>40.8</td><td>33.5</td></tr>
+    <tr class="new"><td>range lost to air</td><td>—</td><td>7.3 m (18%)</td></tr>
+    <tr><td>max height (m)</td><td>10.2</td><td>9.1</td></tr>
+    <tr><td>flight time (s)</td><td>2.89</td><td>2.71</td></tr>
+    <tr><td>sim − eq (m)</td><td>0.00</td><td>7.3</td></tr>
+  </table>
+  <div class="small">numbers are made up for the sketch</div>
+</template>
+
+<script>
+const SECTIONS = [
+  ["launch",  "Launch (speed, angle)", true],
+  ["air",     "Air resistance  ★new", true],
+  ["world",   "Gravity", false],
+  ["view",    "View (axes, what to show)", false],
+  ["readout", "Readout", true],
+];
+const tpl = id => document.getElementById("sec-" + id).innerHTML;
+
+// Option 1: accordion
+const side1 = document.getElementById("side1");
+for (const [id, title, open] of SECTIONS) {
+  const s = document.createElement("div");
+  s.className = "sec" + (open ? "" : " closed");
+  s.innerHTML = `<div class="hd"><span class="arrow">${open ? "▾" : "▸"}</span>${title}</div><div class="bd">${tpl(id)}</div>`;
+  s.querySelector(".hd").onclick = () => {
+    s.classList.toggle("closed");
+    s.querySelector(".arrow").textContent = s.classList.contains("closed") ? "▸" : "▾";
+  };
+  side1.appendChild(s);
+}
+
+// Option 2: tabs
+const tabs2 = document.getElementById("tabs2"), body2 = document.getElementById("tabbody2");
+SECTIONS.forEach(([id, title], k) => {
+  const t = document.createElement("div");
+  t.className = "tab" + (k === 1 ? " on" : "");
+  t.textContent = title.replace("  ★new", " ★");
+  const p = document.createElement("div");
+  p.className = "tabpane" + (k === 1 ? " on" : "");
+  p.innerHTML = tpl(id);
+  t.onclick = () => {
+    tabs2.querySelectorAll(".tab").forEach(x => x.classList.remove("on"));
+    body2.querySelectorAll(".tabpane").forEach(x => x.classList.remove("on"));
+    t.classList.add("on"); p.classList.add("on");
+  };
+  tabs2.appendChild(t); body2.appendChild(p);
+});
+
+// Plot sketch: A (no air) parabola, B (air) shorter & steeper fall, and the no-air × for B
+function plotSVG() {
+  const W = 600, H = 300, sx = W / 46, sy = (H - 30) / 12, gy = H - 20;
+  const pts = (f, tmax) => { let s = []; for (let t = 0; t <= tmax; t += 0.03) { const [x, y] = f(t); if (y < 0) break; s.push(`${(10 + x * sx).toFixed(1)},${(gy - y * sy).toFixed(1)}`); } return s.join(" "); };
+  const v = 14.14, g = 9.8;
+  const noAir = t => [v * t, v * t - 0.5 * g * t * t];
+  // crude air path: exponential-ish slowing, for drawing only
+  const k = 0.12;
+  const air = t => { const x = (v / k) * (1 - Math.exp(-k * t)); const y = ((v + g / k) / k) * (1 - Math.exp(-k * t)) - (g / k) * t; return [x, y]; };
+  const tNow = 1.6;
+  const [ax, ay] = noAir(tNow), [bx, by] = air(tNow);
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
+    <line x1="10" y1="${gy}" x2="${W}" y2="${gy}" stroke="#999"/>
+    <polyline points="${pts(noAir, 3)}" fill="none" stroke="var(--a)" stroke-dasharray="3 3"/>
+    <polyline points="${pts(air, 3)}" fill="none" stroke="var(--b)" stroke-dasharray="3 3"/>
+    <circle cx="${10 + ax * sx}" cy="${gy - ay * sy}" r="6" fill="var(--a)"/>
+    <circle cx="${10 + bx * sx}" cy="${gy - by * sy}" r="6" fill="var(--b)"/>
+    <text x="${10 + ax * sx - 6}" y="${gy - ay * sy + 5}" font-size="16">×</text>
+    <text x="${10 + ax * sx + 10}" y="${gy - ay * sy - 8}" font-size="11" fill="var(--a)">A: no air</text>
+    <text x="${10 + bx * sx + 10}" y="${gy - by * sy + 16}" font-size="11" fill="var(--b)">B: air on</text>
+    <text x="${10 + ax * sx + 10}" y="${gy - ay * sy + 8}" font-size="10" fill="#333">× = where B would be with no air</text>
+  </svg>`;
+}
+document.getElementById("plot1").innerHTML = plotSVG();
+document.getElementById("plot2").innerHTML = plotSVG();
+</script>
+</body>
+</html>

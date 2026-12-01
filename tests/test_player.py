@@ -3,10 +3,11 @@
 Playback has no drawing code in it, so every rule can be checked exactly.
 """
 
+import numpy as np
 import pytest
 
 from src.flow_project.player import PathState, Playback, next_pause_time
-from src.flow_project.projectile import simulate
+from src.flow_project.projectile import Flight, simulate
 
 
 @pytest.fixture
@@ -169,3 +170,49 @@ def test_set_visible_applies_at_once_and_clamps(two):
     p.set_visible(longer, False)
     assert p.visible[longer] is False
     assert p.t == pytest.approx(p.end_time)  # clock pulled back to the shown flight's end
+
+
+# ---------------------------------------------------------------------------
+# No-air ghosts: playback runs until every visible ball and ghost has landed
+# ---------------------------------------------------------------------------
+
+
+def _flight_lasting(seconds):
+    """A simple stored flight that lands after `seconds`."""
+    t = np.array([0.0, seconds / 2, seconds])
+    return Flight(t=t, x=t * 1.0, y=np.array([0.0, 1.0, 0.0]), vx=np.ones(3), vy=np.array([1.0, 0.0, -1.0]))
+
+
+def test_end_time_waits_for_the_ghost():
+    p = Playback([_flight_lasting(2.0)], ghost_times=[2.9])
+    assert p.end_time == pytest.approx(2.9)
+    p.advance(5)
+    assert p.t == pytest.approx(2.9)
+    assert p.state(0).landed
+
+
+def test_ball_landing_after_its_ghost_sets_the_end():
+    p = Playback([_flight_lasting(4.0)], ghost_times=[3.0])
+    assert p.end_time == pytest.approx(4.0)
+    assert p.ghost_time(0) == pytest.approx(3.0)
+
+
+def test_hidden_path_ghost_does_not_stretch_end():
+    p = Playback(
+        [_flight_lasting(2.0), _flight_lasting(2.0)],
+        visible=[True, False],
+        ghost_times=[2.0, 9.0],
+    )
+    assert p.end_time == pytest.approx(2.0)
+
+
+def test_no_ghost_times_means_old_behaviour(two):
+    p = Playback(two)
+    assert p.end_time == pytest.approx(max(f.flight_time for f in two))
+    assert p.ghost_time(1) == pytest.approx(two[1].flight_time)
+
+
+def test_set_flights_takes_new_ghost_times():
+    p = Playback([_flight_lasting(2.0)])
+    p.set_flights([_flight_lasting(1.0)], ghost_times=[3.5])
+    assert p.end_time == pytest.approx(3.5)

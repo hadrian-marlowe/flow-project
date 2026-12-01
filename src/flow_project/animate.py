@@ -1,18 +1,18 @@
 """Drawing code: draws one or two flights onto a matplotlib plot.
 
-Nothing in here does physics. The physics lives in `projectile.py`; this file
-only draws what the Playback says is happening right now. It does not open a
+Nothing in here does physics. The physics lives in `projectile.py` (including
+the drag force and weight shown in the readout); this file only draws what the Playback says is happening right now. It does not open a
 window either: `launch_window.py` puts this plot inside the window.
 """
 
 import math
-from typing import List, Optional, Tuple
+from typing import List, NamedTuple, Optional, Tuple
 
 import numpy as np
 
 from src.flow_project.launch import Launch
 from src.flow_project.player import PathState, Playback
-from src.flow_project.projectile import Flight, exact_position
+from src.flow_project.projectile import Air, Flight, drag_force, exact_position
 
 # ---------------------------------------------------------------------------
 # Settings for how things look
@@ -20,7 +20,6 @@ from src.flow_project.projectile import Flight, exact_position
 PATH_COLORS = ["#0b6e8e", "#c2491d"]  # Path A blue, Path B orange
 SPEED_COLOR = "#4a3e8a"  # the "v ..." label
 MARK_COLOR = "#8a8f98"  # ghost markers left at every pause
-CROSS_COLOR = "black"  # where the equation says the ball should be
 ARROW_FRACTION = 0.15  # fastest speed gets an arrow this fraction of the plot width
 LABEL_FLIP = 0.75  # labels jump to the ball's left past this fraction of the width
 PATH_NAMES = ["A", "B"]
@@ -55,18 +54,55 @@ def label_side(x: float, xmin: float, xmax: float) -> str:
     return "left" if x > xmin + LABEL_FLIP * (xmax - xmin) else "right"
 
 
+class AirReadout(NamedTuple):
+    """The air numbers for one path at the current moment."""
+
+    drag_n: Optional[float]  # drag force right now, N (None when air is off)
+    drag_per_weight: Optional[float]  # drag ÷ weight (None when air is off)
+    lost_m: float  # no-air range minus the real range, m
+    lost_pct: float  # that loss as a percentage of the no-air range
+    dt: float  # the time slice this flight used, s
+
+
+def air_readout(state: PathState, flight: Flight, air: Air, g: float, no_air_range: float) -> AirReadout:
+    """Work out one path's air numbers for the readout table."""
+    if not air.on:
+        return AirReadout(None, None, 0.0, 0.0, flight.dt)
+    drag_n = drag_force(air, state.speed)  # the formula lives in projectile.py
+    # Ranges can be negative for throws to the left, so compare distances.
+    lost = abs(no_air_range) - abs(flight.range)
+    # A straight-up throw has no range; cos 90° leaves a crumb like 4e-15 m, so
+    # anything under a nanometre counts as no range (and no percentage).
+    pct = 100 * lost / abs(no_air_range) if abs(no_air_range) > 1e-9 else 0.0
+    return AirReadout(drag_n, drag_n / air.weight(g), lost, pct, flight.dt)
+
+
 def format_readout_table(
     states: List[Optional[PathState]],
     flights: List[Optional[Flight]],
     gaps: List[Optional[float]],
+    extras: Optional[List[Optional[AirReadout]]] = None,
 ) -> str:
-    """The readout table: one column per path, "—" where a path is off."""
+    """The readout table: one column per path, "—" where a path is off.
+
+    With `extras` (one AirReadout per path, or None for a hidden path) it adds
+    the air rows: drag N, drag/wt, lost m and dt s.
+    """
 
     def cell(value: Optional[float], digits: int) -> str:
         return "—" if value is None else "{:.{d}f}".format(value, d=digits)
 
     def row(name: str, values: List[Optional[float]], digits: int) -> str:
-        return "{:<8}".format(name) + "".join("{:>9}".format(cell(v, digits)) for v in values)
+        return text_row(name, [cell(v, digits) for v in values])
+
+    def text_row(name: str, cells: List[str]) -> str:
+        return "{:<8}".format(name) + "".join("{:>9}".format(c) for c in cells)
+
+    def lost_cell(r: Optional[AirReadout]) -> str:
+        return "—" if r is None else "{:.1f} {:.0f}%".format(r.lost_m, r.lost_pct)
+
+    def dt_cell(r: Optional[AirReadout]) -> str:
+        return "—" if r is None else "{:.0e}".format(r.dt)
 
     pick = lambda items, fn: [None if it is None else fn(it) for it in items]  # noqa: E731
     lines = ["{:<8}".format("") + "".join("{:>9}".format(n) for n in PATH_NAMES[: len(states)])]
@@ -78,6 +114,11 @@ def format_readout_table(
     lines.append(row("range m", pick(flights, lambda f: f.range), 1))
     lines.append(row("max h m", pick(flights, lambda f: f.max_height), 1))
     lines.append(row("flight s", pick(flights, lambda f: f.flight_time), 2))
+    if extras is not None:
+        lines.append(row("drag N", [None if r is None else r.drag_n for r in extras], 3))
+        lines.append(row("drag/wt", [None if r is None else r.drag_per_weight for r in extras], 2))
+        lines.append(text_row("lost m", [lost_cell(r) for r in extras]))
+        lines.append(text_row("dt s", [dt_cell(r) for r in extras]))
     lines.append(row("sim−eq m", gaps, 3))
     return "\n".join(lines)
 
@@ -133,7 +174,7 @@ class FlightPlot:
             color = PATH_COLORS[i % len(PATH_COLORS)]
             (trail,) = ax.plot([], [], linestyle=":", color=color, linewidth=1.8)
             (ball,) = ax.plot([], [], marker="o", markersize=11, color=color, zorder=4)
-            (cross,) = ax.plot([], [], marker="x", markersize=9, color=CROSS_COLOR, mew=1.5, zorder=6)
+            (cross,) = ax.plot([], [], marker="x", markersize=9, color=color, mew=1.5, zorder=6)
             props = dict(arrowstyle="->", linewidth=2.2, color=color, shrinkA=0, shrinkB=0)
             vx_arrow = ax.annotate("", xy=(0, 0), xytext=(0, 0), arrowprops=props)
             vy_arrow = ax.annotate("", xy=(0, 0), xytext=(0, 0), arrowprops=dict(props))
@@ -154,13 +195,22 @@ class FlightPlot:
     # --- numbers ------------------------------------------------------------
 
     def exact_point(self, i: int) -> Tuple[float, float]:
-        """Where the equation r(t) says ball i should be at its current time."""
-        s = self.playback.state(i)
+        """Where the no-air equation r(t) puts ball i's ghost × right now.
+
+        While the ball flies, the × uses the same moment as the ball's stored
+        sample. Once the ghost's own (no-air) flight time has passed, the ×
+        stops on its no-air landing spot and stays there.
+        """
+        pb = self.playback
+        s = pb.state(i)
+        t = pb.t if s.landed else s.t
+        t = min(t, pb.ghost_time(i))
         launch = self.launches[i]
-        return exact_position(s.t, launch.v0, launch.angle_deg, self.g, launch.y0, launch.x0)
+        x, y = exact_position(t, launch.v0, launch.angle_deg, self.g, launch.y0, launch.x0)
+        return x, max(y, 0.0)  # the × never goes below the ground
 
     def gap(self, i: int) -> float:
-        """Distance in metres between the simulated ball and the equation's point."""
+        """Distance in metres between the simulated ball and its no-air ×."""
         s = self.playback.state(i)
         ex, ey = self.exact_point(i)
         return math.hypot(s.x - ex, s.y - ey)

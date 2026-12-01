@@ -50,21 +50,30 @@ class Playback:
         pause_interval: float = 0.5,
         auto_pause: bool = False,
         visible: Optional[List[bool]] = None,
+        ghost_times: Optional[List[float]] = None,
     ) -> None:
         self.frame_dt = frame_dt
         self.pause_interval = pause_interval
         self.auto_pause = auto_pause
         # (path index, x, y, t) for every ghost marker, in the order added
         self.marks: List[Tuple[int, float, float, float]] = []
-        self.set_flights(flights, visible)
+        self.set_flights(flights, visible, ghost_times)
 
     # --- what is happening right now ---------------------------------------
 
     @property
     def end_time(self) -> float:
-        """When the last visible ball lands (0 if no ball is visible)."""
-        times = [f.flight_time for f, on in zip(self.flights, self.visible) if on]
+        """When the last visible ball *or* its no-air ghost lands (0 if none visible)."""
+        times = [
+            max(f.flight_time, self.ghost_time(i))
+            for i, (f, on) in enumerate(zip(self.flights, self.visible))
+            if on
+        ]
         return max(times) if times else 0.0
+
+    def ghost_time(self, i: int) -> float:
+        """When path i's no-air ghost × lands (the no-air flight time)."""
+        return self.ghost_times[i]
 
     @property
     def finished(self) -> bool:
@@ -154,10 +163,22 @@ class Playback:
         self.paused = False
         self._update_next_stop()
 
-    def set_flights(self, flights: List[Flight], visible: Optional[List[bool]] = None) -> None:
-        """Use new flights (after Play is pressed) and start from the beginning."""
+    def set_flights(
+        self,
+        flights: List[Flight],
+        visible: Optional[List[bool]] = None,
+        ghost_times: Optional[List[float]] = None,
+    ) -> None:
+        """Use new flights (after Play is pressed) and start from the beginning.
+
+        ghost_times[i] is when path i's no-air ghost lands. Leave it out and
+        each ghost lands with its own ball (no air).
+        """
         self.flights = list(flights)
         self.visible = list(visible) if visible is not None else [True] * len(self.flights)
+        if ghost_times is None:
+            ghost_times = [f.flight_time for f in self.flights]
+        self.ghost_times = list(ghost_times)
         self.restart()
 
     # --- helpers ------------------------------------------------------------

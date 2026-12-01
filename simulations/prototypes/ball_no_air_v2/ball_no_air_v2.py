@@ -1,6 +1,6 @@
 """Simulation 1: a ball thrown with no air resistance, two paths at once.
 
-Run it with:  make run
+Frozen copy of the approved no-air window (2026-11-17). Run: make run SIM=prototypes/ball_no_air_v2
 
 A window opens with:
   - the path equation across the top, with your numbers in it
@@ -17,12 +17,12 @@ The numbers below are only what the boxes start with. You can change
 everything on screen, so you never have to edit this file to experiment.
 
 Where the physics is:
-  - src/flow_project/projectile.py   lines marked `# PHYSICS:` (the time-slice loop)
-  - src/flow_project/launch.py       lines marked `# PHYSICS:` (vx, vy <-> v0, θ)
+  - simulations/prototypes/ball_no_air_v2/projectile.py   lines marked `# PHYSICS:` (the time-slice loop)
+  - simulations/prototypes/ball_no_air_v2/launch.py       lines marked `# PHYSICS:` (vx, vy <-> v0, θ)
 """
 
-from src.flow_project.launch import Launch
-from src.flow_project.launch_window import LaunchWindow
+from simulations.prototypes.ball_no_air_v2.launch import Launch
+from simulations.prototypes.ball_no_air_v2.launch_window import LaunchWindow
 
 # ---------------------------------------------------------------------------
 # SETTINGS — what the boxes show when the window opens

@@ -4,7 +4,15 @@ import math
 
 import pytest
 
-from src.flow_project.launch import Launch, parse_number, validate_launch, validate_world
+from src.flow_project.launch import (
+    Launch,
+    parse_number,
+    validate_air,
+    validate_drag_step,
+    validate_launch,
+    validate_world,
+)
+from src.flow_project.projectile import Air
 
 
 def test_components_from_polar():
@@ -78,3 +86,54 @@ def test_flight_too_long_to_simulate_is_refused():
     msg = validate_flight_size(Launch(v0=1e6), 9.8, 0.001)
     assert msg is not None and "too long" in msg
     assert validate_flight_size(Launch(v0=20.0), 0.0001, 0.001) is not None
+
+
+# ---------------------------------------------------------------------------
+# Air settings
+# ---------------------------------------------------------------------------
+
+
+def test_starting_air_is_fine():
+    assert validate_air(Air()) is None
+
+
+def test_negative_density_is_refused():
+    assert "density" in validate_air(Air(rho=-1.0))
+
+
+def test_negative_area_is_refused():
+    assert "area" in validate_air(Air(area=-0.01))
+
+
+def test_negative_drag_coefficient_is_refused():
+    assert "drag coefficient" in validate_air(Air(cd=-0.1))
+
+
+@pytest.mark.parametrize("mass", [0.0, -1.0])
+def test_mass_must_be_positive(mass):
+    assert "mass" in validate_air(Air(mass=mass))
+
+
+def test_air_checked_even_when_off():
+    assert validate_air(Air(on=False, mass=0.0)) is not None
+
+
+def test_any_environment_is_allowed():
+    assert validate_air(Air(rho=1e6)) is None
+
+
+
+def test_thin_air_needs_no_extra_slices():
+    assert validate_drag_step(Launch(), Air(on=True), 9.8, 0.001) is None
+    assert validate_drag_step(Launch(), Air(on=False, rho=1e9), 9.8, 0.001) is None
+
+
+def test_hopelessly_thick_fluid_is_refused_before_simulating():
+    drop = Launch(v0=0.0, angle_deg=0.0, y0=10.0)
+    message = validate_drag_step(drop, Air(on=True, rho=1e7), 9.8, 0.001)
+    assert "too many time slices" in message
+
+
+def test_thick_but_possible_fluid_is_allowed():
+    drop = Launch(v0=0.0, angle_deg=0.0, y0=10.0)
+    assert validate_drag_step(drop, Air(on=True, rho=1e6), 9.8, 0.001) is None

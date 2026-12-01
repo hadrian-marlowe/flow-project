@@ -10,7 +10,12 @@ import numpy as np
 import pytest
 
 from src.flow_project.projectile import (
+    Air,
     Flight,
+    area_from_diameter_cm,
+    choose_dt,
+    diameter_cm_from_area,
+    drag_force,
     exact_flight_time,
     exact_position,
     exact_velocity,
@@ -167,3 +172,80 @@ def test_simulate_refuses_non_finite_inputs():
 def test_simulate_stops_runaway_flights():
     with pytest.raises(ValueError):
         simulate(1e6, 45.0, max_steps=10000)
+
+
+# ---------------------------------------------------------------------------
+# Air resistance (drag)
+# ---------------------------------------------------------------------------
+
+
+def test_drag_zero_is_old_physics():
+    a = simulate(20.0, 45.0)
+    b = simulate(20.0, 45.0, drag=0.0)
+    assert np.array_equal(a.x, b.x) and np.array_equal(a.y, b.y)
+
+
+def test_drop_reaches_terminal_speed_and_follows_tanh():
+    k, g = 0.05, 9.8
+    vt = math.sqrt(g / k)
+    f = simulate(0.0, 0.0, g=g, start_height=2000.0, dt=0.001, drag=k)
+    for t in (0.5, 1.0, 2.0):
+        i = f.index_at_time(t)
+        assert f.vy[i] == pytest.approx(-vt * math.tanh(g * f.t[i] / vt), rel=5e-3)
+    assert f.vy[-1] == pytest.approx(-vt, rel=5e-3)
+
+
+def test_drag_only_slows_things():
+    no = simulate(20.0, 45.0)
+    air = simulate(20.0, 45.0, drag=0.02)
+    thick = simulate(20.0, 45.0, drag=0.08)
+    assert air.range < no.range and air.max_height < no.max_height
+    assert thick.range < air.range
+    n = min(len(no.t), len(air.t))
+    assert np.all(air.vx[1:n] < no.vx[1:n])
+    rising = (air.vy[:n] > 0) & (no.vy[:n] > 0)
+    assert np.all(air.speed[:n][rising][1:] < no.speed[:n][rising][1:])
+
+
+def test_horizontal_throw_loses_vx_even_with_tiny_gravity():
+    f = simulate(10.0, 0.0, g=1e-6, start_height=1.0, drag=0.1)
+    assert f.vx[1000] < 10.0
+
+
+def test_air_numbers():
+    air = Air(on=True)
+    assert air.area == pytest.approx(0.0043008, rel=1e-4)
+    assert air.diameter_cm == pytest.approx(7.4)
+    assert air.drag_per_mass() == pytest.approx(0.5 * 1.2 * 0.47 * air.area / 0.145)
+    assert Air(on=False).drag_per_mass() == 0.0
+    assert drag_force(air, 10.0) == pytest.approx(0.5 * 1.2 * 0.47 * air.area * 100)
+    assert diameter_cm_from_area(area_from_diameter_cm(3.3)) == pytest.approx(3.3, abs=1e-9)
+    assert Air(on=True, rho=0.0).terminal_speed(9.8) == math.inf
+
+
+def test_choose_dt():
+    assert choose_dt(0.001, 0.0, 20.0, 9.8) == 0.001  # no air
+    assert choose_dt(0.001, Air(on=True).drag_per_mass(), 20.0, 9.8) == 0.001  # baseball, sea-level air
+    k = Air(on=True, rho=1000.0).drag_per_mass()
+    assert choose_dt(0.001, k, 20.0, 9.8) == pytest.approx(0.05 / (k * 20.0))
+    assert choose_dt(0.001, k, 0.0, 9.8) == pytest.approx(min(0.001, 0.05 / (k * math.sqrt(9.8 / k))))
+
+
+def test_any_environment_settles():
+    k = Air(on=True, rho=1000.0).drag_per_mass()
+    dt = choose_dt(0.001, k, 20.0, 9.8)
+    a = simulate(20.0, 45.0, start_height=3.0, dt=dt, drag=k)
+    b = simulate(20.0, 45.0, start_height=3.0, dt=dt / 2, drag=k)
+    assert a.range == pytest.approx(b.range, rel=0.01)
+    assert a.vy[-1] == pytest.approx(-math.sqrt(9.8 / k), rel=0.01)
+
+
+def test_drop_with_air_from_rest_has_no_division_by_zero():
+    f = simulate(0.0, 0.0, start_height=5.0, drag=0.5)
+    assert np.all(np.isfinite(f.vy)) and f.flight_time > simulate(0.0, 0.0, start_height=5.0).flight_time
+
+
+def test_air_drag_constant_and_weight():
+    air = Air(on=True)
+    assert air.drag_constant() == pytest.approx(0.5 * 1.2 * 0.47 * air.area)
+    assert air.weight(9.8) == pytest.approx(0.145 * 9.8)

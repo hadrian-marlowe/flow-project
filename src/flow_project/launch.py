@@ -11,7 +11,7 @@ import math
 from dataclasses import dataclass
 from typing import Dict, Optional
 
-from src.flow_project.projectile import exact_flight_time
+from src.flow_project.projectile import Air, choose_dt, exact_flight_time
 
 # Longest flight we'll simulate, in time slices (about 80 MB of memory)
 MAX_SAMPLES = 2_000_000
@@ -77,6 +77,23 @@ def validate_launch(launch: Launch) -> Optional[str]:
     return None
 
 
+def validate_air(air: Air) -> Optional[str]:
+    """A plain-English problem with one path's air settings, or None if fine.
+
+    The numbers are checked even when air is off, so a typo is caught as soon
+    as it is typed. Any density of 0 or more is allowed: any environment works.
+    """
+    if air.rho < 0:
+        return "density ρ can't be negative (sea-level air is 1.2 kg/m³)"
+    if air.area < 0:
+        return "the ball's area (and diameter) can't be negative"
+    if air.cd < 0:
+        return "drag coefficient C_d can't be negative (a smooth ball is about 0.47)"
+    if air.mass <= 0:
+        return "mass must be bigger than 0 kg (a baseball is 0.145)"
+    return None
+
+
 def validate_world(g: float, xmin: float, xmax: float, ymin: float, ymax: float) -> Optional[str]:
     """A plain-English problem with gravity or the axes, or None if fine."""
     if g <= 0:
@@ -96,4 +113,30 @@ def validate_flight_size(launch: Launch, g: float, dt: float) -> Optional[str]:
             "that flight would last {:.0f} s, too long to simulate. "
             "Try a smaller speed or bigger gravity".format(flight_time)
         )
+    return None
+
+
+THICK_FLUID_MESSAGE = (
+    "that flight needs too many time slices: the fluid is very thick for this ball. "
+    "Try less density, a heavier ball, or a lower start"
+)
+
+
+def validate_drag_step(launch: Launch, air: Air, g: float, dt: float) -> Optional[str]:
+    """A message if air this thick would need too many time slices.
+
+    In a thick fluid the time slice gets very small (see `choose_dt`) and the
+    ball falls very slowly, so the flight can need millions of slices. The ball
+    can never fall faster than the larger of its launch speed and its terminal
+    speed, so falling from y0 takes at least y0 / that speed. If even that
+    shortest time needs too many slices, say so before trying.
+    """
+    drag = air.drag_per_mass()
+    if drag == 0:
+        return None
+    step = choose_dt(dt, drag, abs(launch.v0), g)
+    fastest = max(abs(launch.v0), air.terminal_speed(g))
+    shortest_time = max(launch.y0, 0.0) / fastest
+    if shortest_time / step > MAX_SAMPLES:
+        return THICK_FLUID_MESSAGE
     return None

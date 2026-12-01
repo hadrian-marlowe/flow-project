@@ -2,7 +2,7 @@ VENV := .venv
 PYTHON := $(VENV)/bin/python
 PIP := $(VENV)/bin/pip
 PYTEST := $(VENV)/bin/pytest
-SIM ?= ball_no_air
+SIM ?= ball_with_air
 
 .PHONY: setup test run clean
 

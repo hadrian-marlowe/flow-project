@@ -1,7 +1,7 @@
 """Launcher for the simulations. `make run` calls this.
 
-    make run                                runs the default final simulation (ball_no_air)
-    make run SIM=ball_no_air                runs simulations/final/ball_no_air/ball_no_air.py
+    make run                                runs the default final simulation (ball_with_air)
+    make run SIM=ball_with_air              runs simulations/final/ball_with_air/ball_with_air.py
     make run SIM=prototypes/ball_no_air_v1  runs a rough draft from simulations/prototypes/
 """
 
@@ -10,13 +10,13 @@ import sys
 from types import ModuleType
 from typing import List, Optional
 
-DEFAULT_SIMULATION = "ball_no_air"
+DEFAULT_SIMULATION = "ball_with_air"
 
 
 def load_simulation(name: str) -> ModuleType:
     """Import a simulation and return it as a module.
 
-    "ball_no_air"              -> simulations/final/ball_no_air/ball_no_air.py
+    "ball_with_air"            -> simulations/final/ball_with_air/ball_with_air.py
     "prototypes/ball_no_air_v1" -> simulations/prototypes/ball_no_air_v1/ball_no_air_v1.py
     """
     if name.startswith("prototypes/"):

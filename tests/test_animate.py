@@ -12,14 +12,17 @@ import matplotlib.pyplot as plt  # noqa: E402
 import pytest  # noqa: E402
 
 from src.flow_project.animate import (  # noqa: E402
+    PATH_COLORS,
+    AirReadout,
     FlightPlot,
+    air_readout,
     auto_limits,
     format_readout_table,
     label_side,
 )
 from src.flow_project.launch import Launch  # noqa: E402
 from src.flow_project.player import Playback  # noqa: E402
-from src.flow_project.projectile import simulate  # noqa: E402
+from src.flow_project.projectile import Air, exact_flight_time, simulate  # noqa: E402
 
 # --- helper functions ---------------------------------------------------------
 
@@ -175,3 +178,101 @@ def test_labels_of_two_close_balls_do_not_overlap(plot):
     for a in boxes[0]:
         for b in boxes[1]:
             assert not a.overlaps(b)
+
+
+
+# --- air: ghost × per path and the drag rows -----------------------------------
+
+
+def _air_plot(launch, drag):
+    """A plot of one path flying with `drag`, its ghost × on the no-air clock."""
+    flight = simulate(launch.v0, launch.angle_deg, start_height=launch.y0, start_x=launch.x0, drag=drag)
+    ghost = exact_flight_time(launch.v0, launch.angle_deg, 9.8, launch.y0)
+    pb = Playback([flight], ghost_times=[ghost])
+    fig, ax = plt.subplots()
+    return fig, FlightPlot(ax, pb, [launch], 9.8), pb
+
+
+def test_ghost_cross_lands_and_stays_on_ground():
+    launch = Launch()
+    fig, fp, pb = _air_plot(launch, 0.05)
+    pb.jump_to(pb.end_time)
+    ex, ey = fp.exact_point(0)
+    no_air_range = launch.vx * exact_flight_time(launch.v0, launch.angle_deg, 9.8, launch.y0)
+    assert ey == pytest.approx(0.0, abs=1e-9)
+    assert ex == pytest.approx(launch.x0 + no_air_range, rel=1e-6)
+    assert fp.gap(0) == pytest.approx(abs(ex - pb.flights[0].x[-1]), rel=1e-6)
+    plt.close(fig)
+
+
+def test_ghost_never_below_ground_for_slow_drop():
+    launch = Launch(v0=0.0, angle_deg=0.0, y0=20.0)
+    fig, fp, pb = _air_plot(launch, 0.5)
+    assert pb.flights[0].flight_time > pb.ghost_time(0)  # the ball lands after its ghost
+    pb.jump_to(pb.end_time)
+    fp.draw()
+    _, cy = fp.crosses[0].get_data()
+    assert float(cy[0]) >= 0.0 and float(cy[0]) == pytest.approx(0.0, abs=1e-9)
+    plt.close(fig)
+
+
+def test_air_off_gap_is_only_the_time_slice_error(plot):
+    # With no air, the × and the ball differ only by the small error that comes
+    # from using time slices (½·g·dt·t), the same as in the no-air version.
+    fp, pb = plot
+    f = pb.flights[0]
+    for t in (0.3, 0.9, 1.5, 2.1, 2.7):
+        pb.jump_to(t)
+        assert fp.gap(0) <= 0.5 * 9.8 * 0.001 * pb.state(0).t * 1.01 + 1e-9
+    pb.jump_to(f.flight_time + 0.5)
+    assert fp.gap(0) < 0.02
+
+
+def test_cross_uses_path_colour(plot):
+    fp, _ = plot
+    assert fp.crosses[1].get_color() == PATH_COLORS[1]
+
+
+def test_air_readout_values():
+    air = Air(on=True)
+    p = Playback([simulate(20.0, 0.0, start_height=10.0, drag=air.drag_per_mass())])
+    state = p.state(0)
+    r = air_readout(state, p.flights[0], air, 9.8, no_air_range=30.0)
+    assert r.drag_n == pytest.approx(0.5 * 1.2 * 0.47 * air.area * 400)
+    assert r.drag_per_weight == pytest.approx(r.drag_n / (0.145 * 9.8))
+    assert r.lost_m == pytest.approx(30.0 - p.flights[0].range)
+    assert r.lost_pct == pytest.approx(100 * r.lost_m / 30.0)
+    assert r.dt == pytest.approx(0.001)
+    off = air_readout(state, p.flights[0], Air(on=False), 9.8, no_air_range=30.0)
+    assert off.drag_n is None and off.drag_per_weight is None and off.lost_m == 0
+
+
+def test_readout_table_has_new_rows_in_order():
+    fl = [simulate(20.0, 45.0), simulate(20.0, 45.0, drag=0.02)]
+    p = Playback(fl)
+    p.jump_to(1.0)
+    extras = [
+        AirReadout(drag_n=None, drag_per_weight=None, lost_m=0.0, lost_pct=0.0, dt=0.001),
+        AirReadout(drag_n=0.512, drag_per_weight=0.36, lost_m=7.3, lost_pct=18.0, dt=0.001),
+    ]
+    text = format_readout_table([p.state(0), p.state(1)], fl, [0.0, 1.0], extras)
+    names = [line.split()[0] for line in text.splitlines()[1:]]
+    tail = names[names.index("flight"):]
+    assert tail == ["flight", "drag", "drag/wt", "lost", "dt", "sim−eq"]
+    rows = {line.split()[0]: line for line in text.splitlines()[1:]}
+    assert "—" in rows["drag"] and "0.512" in rows["drag"]
+    assert "0.36" in rows["drag/wt"]
+    assert "7.3 18%" in rows["lost"]
+    assert "1e-03" in rows["dt"]
+    widths = {len(line) for line in text.splitlines()[1:]}
+    assert len(widths) == 1  # every row lines up
+
+
+def test_straight_up_throw_with_air_loses_no_percent():
+    # cos 90° isn't exactly 0 in a computer, so the no-air "range" is a tiny
+    # crumb like 4e-15 m. That must count as no range at all, not give a %.
+    air = Air(on=True)
+    f = simulate(20.0, 90.0, drag=air.drag_per_mass())
+    p = Playback([f])
+    r = air_readout(p.state(0), f, air, 9.8, no_air_range=4e-15)
+    assert r.lost_pct == 0.0
